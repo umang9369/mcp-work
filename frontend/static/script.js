@@ -1,6 +1,11 @@
 let currentThreadId = localStorage.getItem("travel_thread_id") || null;
 let latestAnswerMarkdown = "";
 
+function apiUrl(path) {
+    const base = (window.API_BASE_URL || "").replace(/\/+$/, "");
+    return `${base}${path}`;
+}
+
 function setPrompt(text) {
     document.getElementById("userInput").value = text;
 }
@@ -99,7 +104,7 @@ async function sendMessage() {
     setLoading(true);
 
     try {
-        const response = await fetch("/api/travel", {
+        const response = await fetch(apiUrl("/api/travel"), {
             method: "POST",
             headers: {
                 "Content-Type": "application/json"
@@ -146,7 +151,7 @@ async function submitApproval(approved) {
     setApprovalLoading(true);
 
     try {
-        const response = await fetch("/api/travel/approve", {
+        const response = await fetch(apiUrl("/api/travel/approve"), {
             method: "POST",
             headers: {
                 "Content-Type": "application/json"
