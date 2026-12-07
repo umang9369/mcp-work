@@ -48,3 +48,17 @@ def get_database_url():
 
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+if not GROQ_API_KEY:
+    raise ValueError("GROQ_API_KEY is missing. Please add it to your .env file.")
+
+# =========================
+# LLM - original model kept
+# =========================
+llm = ChatGroq(
+    model="llama-3.3-70b-versatile",
+    api_key=GROQ_API_KEY,
+)
+
+# =========================
+# State - original fields kept, new control fields added
+# =========================
