@@ -252,3 +252,18 @@ async def aviation_mcp_call(
         tool_args or {}
     )
 
+# =========================================================
+# Weather MCP
+# =========================================================
+
+async def weather_mcp_search(city: str):
+    weather_tool = await _get_server_tool(
+        "weather",
+        "get_current_weather",
+    )
+
+    return await weather_tool.ainvoke(
+        {
+            "city": city,
+        }
+    )
