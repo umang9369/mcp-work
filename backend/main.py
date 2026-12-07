@@ -1,7 +1,17 @@
 import os
+import sys
+from pathlib import Path
+from urllib.parse import urlparse
+
 import certifi
 from dotenv import load_dotenv
-load_dotenv()
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+MCP_DIR = PROJECT_ROOT / "mcp"
+if str(MCP_DIR) not in sys.path:
+    sys.path.insert(0, str(MCP_DIR))
+
+load_dotenv(PROJECT_ROOT / ".env")
 os.environ["SSL_CERT_FILE"] = certifi.where()
 os.environ["REQUESTS_CA_BUNDLE"] = certifi.where()
 
@@ -12,7 +22,9 @@ import asyncio
 import json
 import psycopg
 from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
 from langgraph.graph import StateGraph, START, END
+from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.types import Command, interrupt
 from langchain_core.messages import (
@@ -23,7 +35,7 @@ from langchain_core.messages import (
 )
 from langchain_groq import ChatGroq
 
-from mcp_client import (
+from mcp.mcp_client import (
     tavily_mcp_search,
     aviation_mcp_call,
     extract_destination,
@@ -31,16 +43,15 @@ from mcp_client import (
     weather_mcp_search,
 )
 
-def get_database_url():
+def get_database_url() -> str | None:
     database_url = os.getenv("DATABASE_URL")
 
     if not database_url:
-        raise ValueError(
-            "DATABASE_URL is missing. "
-            "Please add your Render PostgreSQL External Database URL to .env"
-        )
+        return None
 
-    if "sslmode=" not in database_url:
+    parsed = urlparse(database_url)
+    host = (parsed.hostname or "").lower()
+    if host not in {"localhost", "127.0.0.1", "::1"} and "sslmode=" not in database_url:
         separator = "&" if "?" in database_url else "?"
         database_url = f"{database_url}{separator}sslmode=require"
 
@@ -51,11 +62,13 @@ GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 if not GROQ_API_KEY:
     raise ValueError("GROQ_API_KEY is missing. Please add it to your .env file.")
 
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+
 # =========================
-# LLM - original model kept
+# LLM
 # =========================
 llm = ChatGroq(
-    model="llama-3.3-70b-versatile",
+    model=GROQ_MODEL,
     api_key=GROQ_API_KEY,
 )
 
@@ -355,9 +368,19 @@ def hotel_agent(state: TravelState):
     )
 
     try:
-        hotel_results = asyncio.run(
+        raw_hotel_results = asyncio.run(
             tavily_mcp_search(query)
         )
+        if isinstance(raw_hotel_results, list):
+            parts = []
+            for item in raw_hotel_results:
+                if isinstance(item, dict) and "text" in item:
+                    parts.append(str(item["text"]))
+                else:
+                    parts.append(str(item))
+            hotel_results = "\n".join(parts)
+        else:
+            hotel_results = str(raw_hotel_results)
 
     except Exception as exc:
         print(
@@ -389,11 +412,15 @@ def hotel_agent(state: TravelState):
 # Weather Agent - original behavior kept
 # =========================
 def weather_agent(state: TravelState):
-    city = extract_destination(
-        state["user_query"]
-    )
+    city = "the destination"
+    llm_calls = state.get("llm_calls", 0)
 
     try:
+        city = extract_destination(
+            state["user_query"]
+        )
+        llm_calls += 1
+
         weather_data = asyncio.run(
             weather_mcp_search(city)
         )
@@ -431,6 +458,7 @@ Forecast:
                 content="Weather information processed."
             )
         ],
+        "llm_calls": llm_calls,
     }
 
 # =========================
@@ -703,16 +731,46 @@ graph.add_edge("guardrail_blocked", END)
 
 
 # =========================
-# PostgreSQL Checkpointer - original persistence kept
+# Checkpointer (PostgreSQL with pool, InMemory fallback if DB unavailable)
 # =========================
 DATABASE_URL = get_database_url()
-_conn = psycopg.connect(
-    DATABASE_URL,
-    autocommit=True,
-    row_factory=dict_row,
-)
-checkpointer = PostgresSaver(_conn)
-checkpointer.setup()
+_pool: ConnectionPool | None = None
+
+if DATABASE_URL:
+    try:
+        with psycopg.connect(DATABASE_URL, connect_timeout=3) as _probe:
+            pass
+        _pool = ConnectionPool(
+            conninfo=DATABASE_URL,
+            min_size=1,
+            max_size=5,
+            timeout=5,
+            open=True,
+            kwargs={
+                "autocommit": True,
+                "prepare_threshold": 0,
+                "row_factory": dict_row,
+                "connect_timeout": 5,
+            },
+        )
+        checkpointer = PostgresSaver(_pool)
+        checkpointer.setup()
+    except Exception as exc:
+        print(
+            f"WARNING: PostgreSQL unavailable ({type(exc).__name__}: {exc}). "
+            "Falling back to InMemorySaver.",
+            flush=True,
+        )
+        if _pool is not None:
+            _pool.close(timeout=1)
+            _pool = None
+        checkpointer = InMemorySaver()
+else:
+    print(
+        "WARNING: DATABASE_URL not set. Using InMemorySaver for thread state.",
+        flush=True,
+    )
+    checkpointer = InMemorySaver()
 
 travel_graph = graph.compile(checkpointer=checkpointer)
 
@@ -813,6 +871,12 @@ def resume_travel_agent(
         raise ValueError("thread_id is required to resume a travel plan.")
 
     config = {"configurable": {"thread_id": thread_id}}
+    snapshot = travel_graph.get_state(config)
+    if not snapshot or not snapshot.next:
+        raise ValueError(
+            "No paused travel plan awaiting approval was found for this thread_id."
+        )
+
     result = travel_graph.invoke(
         Command(
             resume={

@@ -7,6 +7,8 @@ from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
 
 BASE_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = BASE_DIR.parent
+load_dotenv(PROJECT_ROOT / ".env")
 load_dotenv(BASE_DIR / ".env")
 
 mcp = FastMCP("Weather MCP Server")
@@ -104,3 +106,38 @@ def get_forecast(
     """
 
     city = city.strip()
+
+    if not city:
+        raise ValueError("city cannot be empty")
+
+    data = _request_json(
+        "https://api.openweathermap.org/data/2.5/forecast",
+        {
+            "q": city,
+            "appid": _get_api_key(),
+            "units": "metric",
+            "cnt": 5,
+        },
+    )
+
+    entries = [
+        {
+            "datetime": item.get("dt_txt"),
+            "temperature_c": item["main"]["temp"],
+            "feels_like_c": item["main"]["feels_like"],
+            "humidity": item["main"]["humidity"],
+            "condition": item["weather"][0]["description"],
+            "wind_speed": item["wind"]["speed"],
+        }
+        for item in data.get("list", [])[:5]
+    ]
+
+    return {
+        "city": data.get("city", {}).get("name", city),
+        "country": data.get("city", {}).get("country", ""),
+        "forecast": entries,
+    }
+
+
+if __name__ == "__main__":
+    mcp.run()

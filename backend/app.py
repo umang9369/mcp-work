@@ -1,4 +1,5 @@
 from pathlib import Path
+import sys
 import traceback
 
 import uvicorn
@@ -8,13 +9,18 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
+BASE_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = BASE_DIR.parent
+FRONTEND_DIR = PROJECT_ROOT / "frontend"
+
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 from backend.main import run_travel_agent, resume_travel_agent
 
 import nest_asyncio
 
 nest_asyncio.apply()
-
-BASE_DIR = Path(__file__).resolve().parent
 
 app = FastAPI(
     title="TripMate AI",
@@ -26,10 +32,10 @@ app = FastAPI(
 )
 app.mount(
     "/static",
-    StaticFiles(directory=str(BASE_DIR / "static")),
+    StaticFiles(directory=str(FRONTEND_DIR / "static")),
     name="static",
 )
-templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+templates = Jinja2Templates(directory=str(FRONTEND_DIR / "templates"))
 
 class TravelRequest(BaseModel):
     message: str
@@ -49,7 +55,7 @@ async def home(request: Request):
     )
 
 @app.post("/api/travel")
-async def travel_planner(request_data: TravelRequest):
+def travel_planner(request_data: TravelRequest):
     try:
         user_message = request_data.message.strip()
 
@@ -88,7 +94,7 @@ async def travel_planner(request_data: TravelRequest):
 
 
 @app.post("/api/travel/approve")
-async def approve_travel_plan(request_data: ApprovalRequest):
+def approve_travel_plan(request_data: ApprovalRequest):
     try:
         if not request_data.approved and not request_data.feedback.strip():
             return JSONResponse(
@@ -112,6 +118,14 @@ async def approve_travel_plan(request_data: ApprovalRequest):
             }
         )
 
+    except ValueError as exc:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "success": False,
+                "error": str(exc),
+            },
+        )
     except Exception as exc:
         print("APPROVAL ERROR:", exc)
         traceback.print_exc()
@@ -143,8 +157,9 @@ async def favicon():
 
 if __name__ == "__main__":
     uvicorn.run(
-        "app:app",
+        "backend.app:app",
         host="127.0.0.1",
         port=8000,
         reload=True,
+        app_dir=str(PROJECT_ROOT),
     )

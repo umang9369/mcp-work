@@ -104,6 +104,23 @@
                 </div>
             </div>
 
+            <div id="approvalBox" class="approval-box hidden">
+                <div class="approval-text">
+                    <strong>Human Review Required</strong>
+                    <p id="approvalPrompt">Review the draft itinerary above. Approve to generate the final plan, or request revisions.</p>
+                </div>
+                <textarea id="feedbackInput" class="feedback-input"
+                    placeholder="Optional revision feedback (required if requesting changes)..."></textarea>
+                <div class="approval-actions">
+                    <button id="approveBtn" class="approve-btn" onclick="submitApproval(true)">
+                        Approve &amp; Finalize
+                    </button>
+                    <button id="rejectBtn" class="reject-btn" onclick="submitApproval(false)">
+                        Request Revision
+                    </button>
+                </div>
+            </div>
+
             <div id="pdfContent" class="pdf-content">
                 <h1 class="pdf-title">AI Travel Plan</h1>
                 <div id="resultBox" class="result-box"></div>
