@@ -197,6 +197,7 @@ User request:
             "llm_calls": llm_calls,
         }
 
+    
     supervisor_prompt = f"""
 You are the supervisor of a multi-agent travel-planning system.
 Choose only the specialist agents needed for the request.
@@ -268,6 +269,7 @@ User request:
         "messages": [AIMessage(content="Supervisor created the agent plan.")],
         "llm_calls": llm_calls,
     }
+
 
 
 
