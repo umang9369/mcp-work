@@ -32,3 +32,15 @@ GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 
 WEATHER_SERVER_PATH = BASE_DIR / "custom_weather_mcp_server.py"
 UVX_COMMAND = shutil.which("uvx") or "uvx"
+
+
+def _require_env(name: str, value: str | None) -> str:
+    """Return an environment value or raise a readable setup error."""
+
+    if not value:
+        raise RuntimeError(
+            f"{name} is missing. "
+            f"Add {name}=your_key to the project .env file."
+        )
+
+    return value
