@@ -106,4 +106,12 @@ AGENT_ORDER = [
     "itinerary_agent",
 ]
 
+def _llm_text(system_prompt: str, user_prompt: str) -> str:
+    response = llm.invoke(
+        [
+            SystemMessage(content=system_prompt),
+            HumanMessage(content=user_prompt),
+        ]
+    )
+    return str(response.content)
 
