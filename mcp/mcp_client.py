@@ -57,3 +57,17 @@ def _subprocess_env(**updates: str | None) -> dict[str, str]:
             env[key] = value
 
     return env
+
+# =========================================================
+# LLM
+# =========================================================
+
+llm = ChatGroq(
+    model="llama-3.3-70b-versatile",
+    api_key=_require_env("GROQ_API_KEY", GROQ_API_KEY),
+)
+
+
+# =========================================================
+# MCP client
+# =========================================================
