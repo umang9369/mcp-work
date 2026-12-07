@@ -30,10 +30,10 @@ app.mount(
     name="static",
 )
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+
 class TravelRequest(BaseModel):
     message: str
     thread_id: str | None = None
-
 
 class ApprovalRequest(BaseModel):
     thread_id: str = Field(min_length=1)
@@ -86,4 +86,41 @@ async def travel_planner(request_data: TravelRequest):
             },
         )
 
+
+@app.post("/api/travel/approve")
+async def approve_travel_plan(request_data: ApprovalRequest):
+    try:
+        if not request_data.approved and not request_data.feedback.strip():
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "success": False,
+                    "error": "Please provide revision feedback when rejecting the draft.",
+                },
+            )
+
+        result = resume_travel_agent(
+            thread_id=request_data.thread_id,
+            approved=request_data.approved,
+            feedback=request_data.feedback,
+        )
+
+        return JSONResponse(
+            content={
+                "success": True,
+                **result,
+            }
+        )
+
+    except Exception as exc:
+        print("APPROVAL ERROR:", exc)
+        traceback.print_exc()
+
+        return JSONResponse(
+            status_code=500,
+            content={
+                "success": False,
+                "error": str(exc),
+            },
+        )
 
