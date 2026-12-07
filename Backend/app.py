@@ -48,3 +48,42 @@ async def home(request: Request):
         context={},
     )
 
+@app.post("/api/travel")
+async def travel_planner(request_data: TravelRequest):
+    try:
+        user_message = request_data.message.strip()
+
+        if not user_message:
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "success": False,
+                    "error": "Message cannot be empty.",
+                },
+            )
+
+        result = run_travel_agent(
+            user_input=user_message,
+            thread_id=request_data.thread_id,
+        )
+
+        return JSONResponse(
+            content={
+                "success": True,
+                **result,
+            }
+        )
+
+    except Exception as exc:
+        print("ERROR:", exc)
+        traceback.print_exc()
+
+        return JSONResponse(
+            status_code=500,
+            content={
+                "success": False,
+                "error": str(exc),
+            },
+        )
+
+
