@@ -124,3 +124,15 @@ async def approve_travel_plan(request_data: ApprovalRequest):
             },
         )
 
+@app.get("/health")
+async def health_check():
+    return {
+        "status": "ok",
+        "message": "TripMate AI API is running",
+        "features": [
+            "supervisor_agent",
+            "input_guardrail",
+            "human_in_the_loop",
+        ],
+    }
+
