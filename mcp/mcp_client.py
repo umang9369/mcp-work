@@ -21,16 +21,13 @@ load_dotenv(BASE_DIR / ".env")
 os.environ["SSL_CERT_FILE"] = certifi.where()
 os.environ["REQUESTS_CA_BUNDLE"] = certifi.where()
 
-TAVILY_API_KEY = os.getenv("TAVILY_API_KEY")
+def _clean_env(name: str) -> str:
+    return (os.getenv(name) or "").strip().strip('"').strip("'")
 
-# Support both environment-variable names.
-AVIATION_STACK_API_KEY = (
-    os.getenv("AVIATION_STACK_API_KEY")
-    or os.getenv("AVIATIONSTACK_API_KEY")
-)
 
-OPENWEATHER_API_KEY = os.getenv("OPENWEATHER_API_KEY")
-GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+def _aviation_api_key() -> str:
+    return _clean_env("AVIATION_STACK_API_KEY") or _clean_env("AVIATIONSTACK_API_KEY")
+
 
 WEATHER_SERVER_PATH = BASE_DIR / "custom_weather_mcp_server.py"
 UVX_COMMAND = shutil.which("uvx") or "uvx"
@@ -70,57 +67,55 @@ _llm: ChatGroq | None = None
 def get_llm() -> ChatGroq:
     global _llm
     if _llm is None:
-        groq_key = _require_env(
-            "GROQ_API_KEY",
-            os.getenv("GROQ_API_KEY") or GROQ_API_KEY,
-        )
-        model_name = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+        groq_key = _require_env("GROQ_API_KEY", _clean_env("GROQ_API_KEY"))
+        model_name = _clean_env("GROQ_MODEL") or "openai/gpt-oss-120b"
         _llm = ChatGroq(model=model_name, api_key=groq_key)
     return _llm
 
 
 # =========================================================
-# MCP client
+# MCP client (lazy initialization)
 # =========================================================
 
-client = MultiServerMCPClient(
-    {
-        "tavily": {
-            "transport": "streamable_http",
-            "url": (
-                "https://mcp.tavily.com/mcp/"
-                f"?tavilyApiKey={TAVILY_API_KEY or ''}"
-            ),
-        },
+_client: MultiServerMCPClient | None = None
 
-        "aviationstack": {
-            "transport": "stdio",
-            "command": UVX_COMMAND,
-            "args": [
-                "aviationstack-mcp",
-            ],
-            "env": _subprocess_env(
-                AVIATION_STACK_API_KEY=AVIATION_STACK_API_KEY,
-            ),
-        },
 
-        "weather": {
-            "transport": "stdio",
+def get_mcp_client() -> MultiServerMCPClient:
+    global _client
+    if _client is None:
+        _client = MultiServerMCPClient(
+            {
+                "tavily": {
+                    "transport": "streamable_http",
+                    "url": (
+                        "https://mcp.tavily.com/mcp/"
+                        f"?tavilyApiKey={_clean_env('TAVILY_API_KEY')}"
+                    ),
+                },
+                "aviationstack": {
+                    "transport": "stdio",
+                    "command": UVX_COMMAND,
+                    "args": [
+                        "aviationstack-mcp",
+                    ],
+                    "env": _subprocess_env(
+                        AVIATION_STACK_API_KEY=_aviation_api_key(),
+                    ),
+                },
+                "weather": {
+                    "transport": "stdio",
+                    "command": sys.executable,
+                    "args": [
+                        str(WEATHER_SERVER_PATH),
+                    ],
+                    "env": _subprocess_env(
+                        OPENWEATHER_API_KEY=_clean_env("OPENWEATHER_API_KEY"),
+                    ),
+                },
+            }
+        )
+    return _client
 
-            # Uses the Python executable from the active Conda environment.
-            "command": sys.executable,
-
-            # Uses the weather server inside the current project folder.
-            "args": [
-                str(WEATHER_SERVER_PATH),
-            ],
-
-            "env": _subprocess_env(
-                OPENWEATHER_API_KEY=OPENWEATHER_API_KEY,
-            ),
-        },
-    }
-)
 
 async def _get_server_tool(
     server_name: str,
@@ -136,13 +131,13 @@ async def _get_server_tool(
     if server_name == "tavily":
         _require_env(
             "TAVILY_API_KEY",
-            TAVILY_API_KEY,
+            _clean_env("TAVILY_API_KEY"),
         )
 
     elif server_name == "aviationstack":
         _require_env(
             "AVIATION_STACK_API_KEY",
-            AVIATION_STACK_API_KEY,
+            _aviation_api_key(),
         )
 
         if shutil.which("uvx") is None:
@@ -155,7 +150,7 @@ async def _get_server_tool(
     elif server_name == "weather":
         _require_env(
             "OPENWEATHER_API_KEY",
-            OPENWEATHER_API_KEY,
+            _clean_env("OPENWEATHER_API_KEY"),
         )
 
         if not WEATHER_SERVER_PATH.is_file():
@@ -165,7 +160,7 @@ async def _get_server_tool(
             )
 
     # Important: load only the requested MCP server.
-    tools = await client.get_tools(
+    tools = await get_mcp_client().get_tools(
         server_name=server_name,
     )
 
@@ -211,7 +206,7 @@ async def get_all_tools() -> None:
         "weather",
     ):
         try:
-            tools = await client.get_tools(
+            tools = await get_mcp_client().get_tools(
                 server_name=server_name,
             )
 

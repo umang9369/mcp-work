@@ -6,6 +6,29 @@ function apiUrl(path) {
     return `${base}${path}`;
 }
 
+async function parseApiResponse(response) {
+    const rawText = await response.text();
+    let data = null;
+
+    if (rawText) {
+        try {
+            data = JSON.parse(rawText);
+        } catch {
+            data = null;
+        }
+    }
+
+    if (!response.ok || !data || !data.success) {
+        const message =
+            (data && data.error) ||
+            (rawText && rawText.slice(0, 200)) ||
+            `Request failed with status ${response.status}.`;
+        throw new Error(message);
+    }
+
+    return data;
+}
+
 function setPrompt(text) {
     document.getElementById("userInput").value = text;
 }
@@ -115,11 +138,7 @@ async function sendMessage() {
             })
         });
 
-        const data = await response.json();
-
-        if (!response.ok || !data.success) {
-            throw new Error(data.error || "Something went wrong.");
-        }
+        const data = await parseApiResponse(response);
 
         currentThreadId = data.thread_id;
         localStorage.setItem("travel_thread_id", currentThreadId);
@@ -163,11 +182,7 @@ async function submitApproval(approved) {
             })
         });
 
-        const data = await response.json();
-
-        if (!response.ok || !data.success) {
-            throw new Error(data.error || "Could not submit review.");
-        }
+        const data = await parseApiResponse(response);
 
         showResult(data);
     } catch (error) {

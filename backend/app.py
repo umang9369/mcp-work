@@ -22,7 +22,10 @@ from backend.main import run_travel_agent, resume_travel_agent
 
 import nest_asyncio
 
-nest_asyncio.apply()
+try:
+    nest_asyncio.apply()
+except Exception:
+    pass
 
 app = FastAPI(
     title="TripMate AI",

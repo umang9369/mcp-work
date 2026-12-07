@@ -43,8 +43,12 @@ from mcp_client import (
     weather_mcp_search,
 )
 
+def _clean_env(name: str) -> str:
+    return (os.getenv(name) or "").strip().strip('"').strip("'")
+
+
 def get_database_url() -> str | None:
-    database_url = os.getenv("DATABASE_URL")
+    database_url = _clean_env("DATABASE_URL")
 
     if not database_url:
         return None
@@ -67,13 +71,13 @@ _llm: ChatGroq | None = None
 def get_llm() -> ChatGroq:
     global _llm
     if _llm is None:
-        api_key = os.getenv("GROQ_API_KEY")
+        api_key = _clean_env("GROQ_API_KEY")
         if not api_key:
             raise ValueError(
                 "GROQ_API_KEY is missing. Please add it to your environment."
             )
-        model_name = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
-        _llm = ChatGroq(model=model_name, api_key=api_key)
+        model_name = _clean_env("GROQ_MODEL") or "openai/gpt-oss-120b"
+        _llm = ChatGroq(model=model_name, api_key=api_key, max_retries=3)
     return _llm
 
 # =========================
@@ -122,6 +126,44 @@ AGENT_ORDER = [
     "budget_agent",
     "itinerary_agent",
 ]
+
+def _clip(value: Any, limit: int) -> str:
+    text = str(value or "").strip()
+    if len(text) <= limit:
+        return text
+    return text[:limit].rstrip() + "\n...[truncated]"
+
+
+def _compact_tavily_results(raw: Any, limit: int = 2500) -> str:
+    if isinstance(raw, list):
+        parts = []
+        for item in raw:
+            if isinstance(item, dict) and "text" in item:
+                parts.append(str(item["text"]))
+            else:
+                parts.append(str(item))
+        text = "\n".join(parts)
+    else:
+        text = str(raw or "")
+
+    try:
+        parsed = json.loads(text)
+        if isinstance(parsed, dict) and isinstance(parsed.get("results"), list):
+            lines = []
+            for entry in parsed["results"][:5]:
+                if not isinstance(entry, dict):
+                    continue
+                title = str(entry.get("title", "")).strip()
+                url = str(entry.get("url", "")).strip()
+                snippet = str(entry.get("content", "")).strip()[:300]
+                lines.append(f"- {title} ({url}): {snippet}")
+            if lines:
+                return _clip("\n".join(lines), limit)
+    except Exception:
+        pass
+
+    return _clip(text, limit)
+
 
 def _llm_text(system_prompt: str, user_prompt: str) -> str:
     response = get_llm().invoke(
@@ -328,13 +370,19 @@ Generate:
 Return concise travel guidance.
 """
 
+async def _fetch_aviation_data():
+    return await asyncio.gather(
+        aviation_mcp_call("list_airports"),
+        aviation_mcp_call("list_airlines"),
+    )
+
+
 def flight_agent(state: TravelState):
     print("\nINSIDE FLIGHT AGENT\n")
     query = state["user_query"]
 
     try:
-        airports = asyncio.run(aviation_mcp_call("list_airports"))
-        airlines = asyncio.run(aviation_mcp_call("list_airlines"))
+        airports, airlines = asyncio.run(_fetch_aviation_data())
 
         print("\nAIRPORTS:", airports)
         print("\nAIRLINES:", airlines)
@@ -375,16 +423,7 @@ def hotel_agent(state: TravelState):
         raw_hotel_results = asyncio.run(
             tavily_mcp_search(query)
         )
-        if isinstance(raw_hotel_results, list):
-            parts = []
-            for item in raw_hotel_results:
-                if isinstance(item, dict) and "text" in item:
-                    parts.append(str(item["text"]))
-                else:
-                    parts.append(str(item))
-            hotel_results = "\n".join(parts)
-        else:
-            hotel_results = str(raw_hotel_results)
+        hotel_results = _compact_tavily_results(raw_hotel_results, limit=2500)
 
     except Exception as exc:
         print(
@@ -415,6 +454,13 @@ def hotel_agent(state: TravelState):
 # =========================
 # Weather Agent - original behavior kept
 # =========================
+async def _fetch_weather_data(city: str):
+    return await asyncio.gather(
+        weather_mcp_search(city),
+        forecast_mcp_search(city),
+    )
+
+
 def weather_agent(state: TravelState):
     city = "the destination"
     llm_calls = state.get("llm_calls", 0)
@@ -425,12 +471,8 @@ def weather_agent(state: TravelState):
         )
         llm_calls += 1
 
-        weather_data = asyncio.run(
-            weather_mcp_search(city)
-        )
-
-        forecast_data = asyncio.run(
-            forecast_mcp_search(city)
+        weather_data, forecast_data = asyncio.run(
+            _fetch_weather_data(city)
         )
 
         weather_results = f"""
@@ -479,13 +521,13 @@ Trip Constraints:
 {state.get('trip_constraints', {})}
 
 Flight Results:
-{state.get('flight_results', '')}
+{_clip(state.get('flight_results', ''), 1500)}
 
 Hotel Results:
-{state.get('hotel_results', '')}
+{_clip(state.get('hotel_results', ''), 2000)}
 
 Weather Results:
-{state.get('weather_results', '')}
+{_clip(state.get('weather_results', ''), 1200)}
 
 Return:
 1. Estimated cost categories
@@ -523,18 +565,18 @@ Trip Constraints:
 {state.get('trip_constraints', {})}
 
 Flight Results:
-{state.get('flight_results', '')}
+{_clip(state.get('flight_results', ''), 1800)}
 
 Hotel Results:
-{state.get('hotel_results', '')}
+{_clip(state.get('hotel_results', ''), 2200)}
 
 Weather Results:
-{state.get('weather_results', '')}
+{_clip(state.get('weather_results', ''), 1200)}
 
 Budget Results:
-{state.get('budget_results', '')}
+{_clip(state.get('budget_results', ''), 1500)}
 
-Make the itinerary practical, budget-aware, and easy to follow.
+Make the itinerary practical, concise, budget-aware, and easy to follow.
 Create a clear draft that is ready for human review.
 """
 
@@ -576,8 +618,12 @@ def human_approval_agent(state: TravelState):
         }
     )
 
-    approved = bool(review.get("approved", False))
-    human_feedback = str(review.get("feedback", "")).strip()
+    if isinstance(review, dict):
+        approved = bool(review.get("approved", False))
+        human_feedback = str(review.get("feedback", "")).strip()
+    else:
+        approved = bool(review)
+        human_feedback = ""
 
     return {
         "approved": approved,
@@ -612,19 +658,19 @@ Supervisor Constraints:
 {state.get('trip_constraints', {})}
 
 Flights:
-{state.get('flight_results', '')}
+{_clip(state.get('flight_results', ''), 1200)}
 
 Hotels:
-{state.get('hotel_results', '')}
+{_clip(state.get('hotel_results', ''), 1500)}
 
 Weather:
-{state.get('weather_results', '')}
+{_clip(state.get('weather_results', ''), 1000)}
 
 Budget Analysis:
-{state.get('budget_results', '')}
+{_clip(state.get('budget_results', ''), 1200)}
 
 Draft Itinerary:
-{state.get('itinerary', '')}
+{_clip(state.get('itinerary', ''), 5000)}
 
 Format the final answer beautifully using these sections:
 1. Trip Summary
