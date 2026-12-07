@@ -35,7 +35,7 @@ from langchain_core.messages import (
 )
 from langchain_groq import ChatGroq
 
-from mcp.mcp_client import (
+from mcp_client import (
     tavily_mcp_search,
     aviation_mcp_call,
     extract_destination,
