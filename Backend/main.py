@@ -87,4 +87,23 @@ class TravelState(TypedDict, total=False):
     final_response: str
 
     llm_calls: int
+# =========================
+# Shared helpers
+# =========================
+KNOWN_AGENTS = {
+    "flight_agent",
+    "hotel_agent",
+    "weather_agent",
+    "budget_agent",
+    "itinerary_agent",
+}
+
+AGENT_ORDER = [
+    "flight_agent",
+    "hotel_agent",
+    "weather_agent",
+    "budget_agent",
+    "itinerary_agent",
+]
+
 
