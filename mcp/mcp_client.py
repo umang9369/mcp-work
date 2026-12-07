@@ -183,3 +183,41 @@ async def _get_server_tool(
 
     return tool
 
+# =========================================================
+# MCP connection test
+# =========================================================
+
+async def get_all_tools() -> None:
+    """
+    Test every MCP server independently.
+
+    One failed server will not stop the remaining tests.
+    """
+
+    for server_name in (
+        "tavily",
+        "aviationstack",
+        "weather",
+    ):
+        try:
+            tools = await client.get_tools(
+                server_name=server_name,
+            )
+
+            tool_names = (
+                ", ".join(
+                    tool.name
+                    for tool in tools
+                )
+                or "no tools"
+            )
+
+            print(
+                f"{server_name}: OK -> {tool_names}"
+            )
+
+        except Exception as exc:
+            print(
+                f"{server_name}: FAILED -> "
+                f"{type(exc).__name__}: {exc}"
+            )
