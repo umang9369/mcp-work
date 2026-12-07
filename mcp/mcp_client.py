@@ -44,3 +44,16 @@ def _require_env(name: str, value: str | None) -> str:
         )
 
     return value
+
+def _subprocess_env(**updates: str | None) -> dict[str, str]:
+    """
+    Preserve the current Windows/Conda environment and add MCP API keys.
+    """
+
+    env = os.environ.copy()
+
+    for key, value in updates.items():
+        if value:
+            env[key] = value
+
+    return env
