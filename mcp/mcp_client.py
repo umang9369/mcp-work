@@ -267,3 +267,16 @@ async def weather_mcp_search(city: str):
             "city": city,
         }
     )
+
+async def forecast_mcp_search(city: str):
+    forecast_tool = await _get_server_tool(
+        "weather",
+        "get_forecast",
+    )
+
+    return await forecast_tool.ainvoke(
+        {
+            "city": city,
+        }
+    )
+
