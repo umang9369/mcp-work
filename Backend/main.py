@@ -553,3 +553,52 @@ def human_approval_agent(state: TravelState):
         "messages": [AIMessage(content="Human approval step completed.")],
     }
 
+# =========================
+# Final Response Agent - original format kept, HITL feedback added
+# =========================
+def final_agent(state: TravelState):
+    if state.get("approved", False):
+        review_instruction = (
+            "The user approved the draft. Preserve its decisions while polishing it."
+        )
+    else:
+        review_instruction = f"""
+The user requested a revision. Apply this feedback carefully:
+{state.get('human_feedback', '') or 'Improve the draft before finalizing it.'}
+"""
+
+    final_prompt = f"""
+Generate the final travel response for the user.
+
+Human Review:
+{review_instruction}
+
+User Request:
+{state['user_query']}
+
+Supervisor Constraints:
+{state.get('trip_constraints', {})}
+
+Flights:
+{state.get('flight_results', '')}
+
+Hotels:
+{state.get('hotel_results', '')}
+
+Weather:
+{state.get('weather_results', '')}
+
+Budget Analysis:
+{state.get('budget_results', '')}
+
+Draft Itinerary:
+{state.get('itinerary', '')}
+
+Format the final answer beautifully using these sections:
+1. Trip Summary
+2. Flight Information
+3. Hotel Suggestions
+4. Weather Information
+5. Day-by-Day Itinerary
+6. Estimated Budget
+7. Final Recommendations
