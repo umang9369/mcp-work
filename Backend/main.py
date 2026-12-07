@@ -602,3 +602,26 @@ Format the final answer beautifully using these sections:
 5. Day-by-Day Itinerary
 6. Estimated Budget
 7. Final Recommendations
+
+Important:
+- Be clear and practical.
+- Mention that live flight APIs may not provide ticket prices when pricing is unavailable.
+- Include weather-based travel advice.
+- Keep the response useful for real travel planning.
+- Incorporate the human feedback when revision was requested.
+"""
+
+    response = llm.invoke(
+        [
+            SystemMessage(
+                content="You are a professional AI travel booking assistant."
+            ),
+            HumanMessage(content=final_prompt),
+        ]
+    )
+
+    return {
+        "final_response": response.content,
+        "messages": [response],
+        "llm_calls": state.get("llm_calls", 0) + 1,
+    }
