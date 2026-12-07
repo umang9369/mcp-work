@@ -58,19 +58,23 @@ def get_database_url() -> str | None:
     return database_url
 
 
-GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-if not GROQ_API_KEY:
-    raise ValueError("GROQ_API_KEY is missing. Please add it to your .env file.")
-
-GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
-
 # =========================
-# LLM
+# Lazy LLM initialization
 # =========================
-llm = ChatGroq(
-    model=GROQ_MODEL,
-    api_key=GROQ_API_KEY,
-)
+_llm: ChatGroq | None = None
+
+
+def get_llm() -> ChatGroq:
+    global _llm
+    if _llm is None:
+        api_key = os.getenv("GROQ_API_KEY")
+        if not api_key:
+            raise ValueError(
+                "GROQ_API_KEY is missing. Please add it to your environment."
+            )
+        model_name = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+        _llm = ChatGroq(model=model_name, api_key=api_key)
+    return _llm
 
 # =========================
 # State - original fields kept, new control fields added
@@ -120,7 +124,7 @@ AGENT_ORDER = [
 ]
 
 def _llm_text(system_prompt: str, user_prompt: str) -> str:
-    response = llm.invoke(
+    response = get_llm().invoke(
         [
             SystemMessage(content=system_prompt),
             HumanMessage(content=user_prompt),
@@ -341,7 +345,7 @@ def flight_agent(state: TravelState):
             airline_data=str(airlines)[:3000],
         )
 
-        response = llm.invoke(
+        response = get_llm().invoke(
             [
                 SystemMessage(content="You are an expert travel flight planner."),
                 HumanMessage(content=prompt),
@@ -492,7 +496,7 @@ Return:
 If exact live prices are unavailable, clearly label estimates as approximate.
 """
 
-    response = llm.invoke(
+    response = get_llm().invoke(
         [
             SystemMessage(content="You are a practical travel budget analyst."),
             HumanMessage(content=prompt),
@@ -534,7 +538,7 @@ Make the itinerary practical, budget-aware, and easy to follow.
 Create a clear draft that is ready for human review.
 """
 
-    response = llm.invoke(
+    response = get_llm().invoke(
         [
             SystemMessage(content="You are an expert travel planner."),
             HumanMessage(content=prompt),
@@ -639,7 +643,7 @@ Important:
 - Incorporate the human feedback when revision was requested.
 """
 
-    response = llm.invoke(
+    response = get_llm().invoke(
         [
             SystemMessage(
                 content="You are a professional AI travel booking assistant."
@@ -731,48 +735,56 @@ graph.add_edge("guardrail_blocked", END)
 
 
 # =========================
-# Checkpointer (PostgreSQL with pool, InMemory fallback if DB unavailable)
+# Lazy Checkpointer & Graph (PostgreSQL with pool, InMemory fallback if DB unavailable)
 # =========================
-DATABASE_URL = get_database_url()
 _pool: ConnectionPool | None = None
+_travel_graph = None
 
-if DATABASE_URL:
-    try:
-        with psycopg.connect(DATABASE_URL, connect_timeout=3) as _probe:
-            pass
-        _pool = ConnectionPool(
-            conninfo=DATABASE_URL,
-            min_size=1,
-            max_size=5,
-            timeout=5,
-            open=True,
-            kwargs={
-                "autocommit": True,
-                "prepare_threshold": 0,
-                "row_factory": dict_row,
-                "connect_timeout": 5,
-            },
-        )
-        checkpointer = PostgresSaver(_pool)
-        checkpointer.setup()
-    except Exception as exc:
+
+def get_travel_graph():
+    global _pool, _travel_graph
+    if _travel_graph is not None:
+        return _travel_graph
+
+    database_url = get_database_url()
+    if database_url:
+        try:
+            with psycopg.connect(database_url, connect_timeout=3) as _probe:
+                pass
+            _pool = ConnectionPool(
+                conninfo=database_url,
+                min_size=1,
+                max_size=5,
+                timeout=5,
+                open=True,
+                kwargs={
+                    "autocommit": True,
+                    "prepare_threshold": 0,
+                    "row_factory": dict_row,
+                    "connect_timeout": 5,
+                },
+            )
+            checkpointer = PostgresSaver(_pool)
+            checkpointer.setup()
+        except Exception as exc:
+            print(
+                f"WARNING: PostgreSQL unavailable ({type(exc).__name__}: {exc}). "
+                "Falling back to InMemorySaver.",
+                flush=True,
+            )
+            if _pool is not None:
+                _pool.close(timeout=1)
+                _pool = None
+            checkpointer = InMemorySaver()
+    else:
         print(
-            f"WARNING: PostgreSQL unavailable ({type(exc).__name__}: {exc}). "
-            "Falling back to InMemorySaver.",
+            "WARNING: DATABASE_URL not set. Using InMemorySaver for thread state.",
             flush=True,
         )
-        if _pool is not None:
-            _pool.close(timeout=1)
-            _pool = None
         checkpointer = InMemorySaver()
-else:
-    print(
-        "WARNING: DATABASE_URL not set. Using InMemorySaver for thread state.",
-        flush=True,
-    )
-    checkpointer = InMemorySaver()
 
-travel_graph = graph.compile(checkpointer=checkpointer)
+    _travel_graph = graph.compile(checkpointer=checkpointer)
+    return _travel_graph
 
 # =========================
 # FastAPI-facing helpers
@@ -836,7 +848,7 @@ def run_travel_agent(user_input: str, thread_id: str | None = None):
 
     config = {"configurable": {"thread_id": thread_id}}
 
-    result = travel_graph.invoke(
+    result = get_travel_graph().invoke(
         {
             "messages": [HumanMessage(content=user_input)],
             "user_query": user_input,
@@ -871,13 +883,13 @@ def resume_travel_agent(
         raise ValueError("thread_id is required to resume a travel plan.")
 
     config = {"configurable": {"thread_id": thread_id}}
-    snapshot = travel_graph.get_state(config)
+    snapshot = get_travel_graph().get_state(config)
     if not snapshot or not snapshot.next:
         raise ValueError(
             "No paused travel plan awaiting approval was found for this thread_id."
         )
 
-    result = travel_graph.invoke(
+    result = get_travel_graph().invoke(
         Command(
             resume={
                 "approved": approved,

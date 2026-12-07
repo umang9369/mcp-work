@@ -61,15 +61,22 @@ def _subprocess_env(**updates: str | None) -> dict[str, str]:
     return env
 
 # =========================================================
-# LLM
+# LLM (lazy initialization)
 # =========================================================
 
-GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+_llm: ChatGroq | None = None
 
-llm = ChatGroq(
-    model=GROQ_MODEL,
-    api_key=_require_env("GROQ_API_KEY", GROQ_API_KEY),
-)
+
+def get_llm() -> ChatGroq:
+    global _llm
+    if _llm is None:
+        groq_key = _require_env(
+            "GROQ_API_KEY",
+            os.getenv("GROQ_API_KEY") or GROQ_API_KEY,
+        )
+        model_name = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+        _llm = ChatGroq(model=model_name, api_key=groq_key)
+    return _llm
 
 
 # =========================================================
@@ -299,7 +306,7 @@ Return only the destination name.
 Do not add any explanation.
 """
 
-    response = llm.invoke(prompt)
+    response = get_llm().invoke(prompt)
 
     destination = str(
         response.content
