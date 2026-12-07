@@ -140,3 +140,6 @@ def _empty_constraints() -> dict[str, Any]:
 # =========================
 # Supervisor Agent + Input Guardrail
 # =========================
+def supervisor_agent(state: TravelState):
+    query = state["user_query"]
+    llm_calls = state.get("llm_calls", 0)
