@@ -383,10 +383,17 @@ def flight_agent(state: TravelState):
 
     try:
         airports, airlines = asyncio.run(_fetch_aviation_data())
-
         print("\nAIRPORTS:", airports)
         print("\nAIRLINES:", airlines)
+    except Exception as exc:
+        print(f"FLIGHT AGENT MCP FALLBACK: {type(exc).__name__}: {exc}", flush=True)
+        airports = (
+            f"Live AviationStack MCP unavailable ({exc}). "
+            "Use general route knowledge and clearly mark estimates as non-live."
+        )
+        airlines = "Provide typical carriers operating on this route."
 
+    try:
         prompt = FLIGHT_AGENT_PROMPT.format(
             query=query,
             airport_data=str(airports)[:3000],
