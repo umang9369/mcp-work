@@ -71,3 +71,42 @@ llm = ChatGroq(
 # =========================================================
 # MCP client
 # =========================================================
+
+client = MultiServerMCPClient(
+    {
+        "tavily": {
+            "transport": "streamable_http",
+            "url": (
+                "https://mcp.tavily.com/mcp/"
+                f"?tavilyApiKey={TAVILY_API_KEY or ''}"
+            ),
+        },
+
+        "aviationstack": {
+            "transport": "stdio",
+            "command": UVX_COMMAND,
+            "args": [
+                "aviationstack-mcp",
+            ],
+            "env": _subprocess_env(
+                AVIATION_STACK_API_KEY=AVIATION_STACK_API_KEY,
+            ),
+        },
+
+        "weather": {
+            "transport": "stdio",
+
+            # Uses the Python executable from the active Conda environment.
+            "command": sys.executable,
+
+            # Uses the weather server inside the current project folder.
+            "args": [
+                str(WEATHER_SERVER_PATH),
+            ],
+
+            "env": _subprocess_env(
+                OPENWEATHER_API_KEY=OPENWEATHER_API_KEY,
+            ),
+        },
+    }
+)
