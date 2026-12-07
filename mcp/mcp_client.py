@@ -110,3 +110,76 @@ client = MultiServerMCPClient(
         },
     }
 )
+
+async def _get_server_tool(
+    server_name: str,
+    tool_name: str,
+):
+    """
+    Load one tool from one MCP server.
+
+    This prevents a broken weather or AviationStack server from
+    crashing an unrelated Tavily request.
+    """
+
+    if server_name == "tavily":
+        _require_env(
+            "TAVILY_API_KEY",
+            TAVILY_API_KEY,
+        )
+
+    elif server_name == "aviationstack":
+        _require_env(
+            "AVIATION_STACK_API_KEY",
+            AVIATION_STACK_API_KEY,
+        )
+
+        if shutil.which("uvx") is None:
+            raise RuntimeError(
+                "uvx was not found. Install uv, reopen the terminal, "
+                "activate the travel environment, and run "
+                "`uvx --version`."
+            )
+
+    elif server_name == "weather":
+        _require_env(
+            "OPENWEATHER_API_KEY",
+            OPENWEATHER_API_KEY,
+        )
+
+        if not WEATHER_SERVER_PATH.is_file():
+            raise FileNotFoundError(
+                f"Weather MCP server not found: "
+                f"{WEATHER_SERVER_PATH}"
+            )
+
+    # Important: load only the requested MCP server.
+    tools = await client.get_tools(
+        server_name=server_name,
+    )
+
+    tool = next(
+        (
+            item
+            for item in tools
+            if item.name == tool_name
+        ),
+        None,
+    )
+
+    if tool is None:
+        available_tools = (
+            ", ".join(
+                sorted(item.name for item in tools)
+            )
+            or "none"
+        )
+
+        raise RuntimeError(
+            f"MCP tool '{tool_name}' was not found "
+            f"on server '{server_name}'. "
+            f"Available tools: {available_tools}"
+        )
+
+    return tool
+
