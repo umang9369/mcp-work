@@ -235,3 +235,20 @@ async def tavily_mcp_search(query: str):
     )
 
 
+# =========================================================
+# AviationStack MCP
+# =========================================================
+
+async def aviation_mcp_call(
+    tool_name: str,
+    tool_args: dict[str, Any] | None = None,
+):
+    aviation_tool = await _get_server_tool(
+        "aviationstack",
+        tool_name,
+    )
+
+    return await aviation_tool.ainvoke(
+        tool_args or {}
+    )
+
