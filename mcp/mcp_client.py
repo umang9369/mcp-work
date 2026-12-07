@@ -221,3 +221,17 @@ async def get_all_tools() -> None:
                 f"{server_name}: FAILED -> "
                 f"{type(exc).__name__}: {exc}"
             )
+#travilysearch mcp 
+async def tavily_mcp_search(query: str):
+    search_tool = await _get_server_tool(
+        "tavily",
+        "tavily_search",
+    )
+
+    return await search_tool.ainvoke(
+        {
+            "query": query,
+        }
+    )
+
+
