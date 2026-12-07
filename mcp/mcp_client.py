@@ -8,3 +8,27 @@ import certifi
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from langchain_mcp_adapters.client import MultiServerMCPClient
+
+# =========================================================
+# Environment setup
+# =========================================================
+
+BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR / ".env")
+
+os.environ["SSL_CERT_FILE"] = certifi.where()
+os.environ["REQUESTS_CA_BUNDLE"] = certifi.where()
+
+TAVILY_API_KEY = os.getenv("TAVILY_API_KEY")
+
+# Support both environment-variable names.
+AVIATION_STACK_API_KEY = (
+    os.getenv("AVIATION_STACK_API_KEY")
+    or os.getenv("AVIATIONSTACK_API_KEY")
+)
+
+OPENWEATHER_API_KEY = os.getenv("OPENWEATHER_API_KEY")
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+
+WEATHER_SERVER_PATH = BASE_DIR / "custom_weather_mcp_server.py"
+UVX_COMMAND = shutil.which("uvx") or "uvx"
