@@ -62,3 +62,45 @@ def _request_json(
             f"{exc}.{details}"
         ) from exc
 
+@mcp.tool()
+def get_current_weather(
+    city: str,
+) -> dict[str, Any]:
+    """Return the current weather for a city."""
+
+    city = city.strip()
+
+    if not city:
+        raise ValueError(
+            "city cannot be empty"
+        )
+
+    data = _request_json(
+        "https://api.openweathermap.org/data/2.5/weather",
+        {
+            "q": city,
+            "appid": _get_api_key(),
+            "units": "metric",
+        },
+    )
+
+    return {
+        "city": data["name"],
+        "temperature_c": data["main"]["temp"],
+        "feels_like_c": data["main"]["feels_like"],
+        "humidity": data["main"]["humidity"],
+        "condition": data["weather"][0]["description"],
+        "wind_speed": data["wind"]["speed"],
+    }
+
+
+@mcp.tool()
+def get_forecast(
+    city: str,
+) -> dict[str, Any]:
+    """
+    Return the first five three-hour
+    forecast entries for a city.
+    """
+
+    city = city.strip()
