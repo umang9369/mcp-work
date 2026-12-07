@@ -26,3 +26,39 @@ def _get_api_key() -> str:
 
     return OPENWEATHER_API_KEY
 
+
+def _request_json(
+    url: str,
+    params: dict[str, Any],
+) -> dict[str, Any]:
+    try:
+        response = requests.get(
+            url,
+            params=params,
+            timeout=REQUEST_TIMEOUT_SECONDS,
+        )
+
+        response.raise_for_status()
+
+        return response.json()
+
+    except requests.RequestException as exc:
+        details = ""
+
+        failed_response = getattr(
+            exc,
+            "response",
+            None,
+        )
+
+        if failed_response is not None:
+            details = (
+                f" Response: "
+                f"{failed_response.text[:500]}"
+            )
+
+        raise RuntimeError(
+            f"OpenWeather request failed: "
+            f"{exc}.{details}"
+        ) from exc
+
