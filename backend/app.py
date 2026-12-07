@@ -20,13 +20,6 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from backend.main import run_travel_agent, resume_travel_agent
 
-import nest_asyncio
-
-try:
-    nest_asyncio.apply()
-except Exception:
-    pass
-
 app = FastAPI(
     title="TripMate AI",
     description=(
