@@ -10,3 +10,18 @@ from pydantic import BaseModel, Field
 
 from backend import run_travel_agent, resume_travel_agent
 
+import nest_asyncio
+
+nest_asyncio.apply()
+
+BASE_DIR = Path(__file__).resolve().parent
+
+app = FastAPI(
+    title="TripMate AI",
+    description=(
+        "LangGraph Multi-Agent Travel Planner with Supervisor, Guardrails, "
+        "Human-in-the-Loop, and FastAPI Frontend"
+    ),
+    version="2.0.0",
+)
+
