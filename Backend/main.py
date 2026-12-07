@@ -700,3 +700,31 @@ graph.add_edge("itinerary_agent", "human_approval")
 graph.add_edge("human_approval", "final_agent")
 graph.add_edge("final_agent", END)
 graph.add_edge("guardrail_blocked", END)
+
+
+# =========================
+# PostgreSQL Checkpointer - original persistence kept
+# =========================
+DATABASE_URL = get_database_url()
+_conn = psycopg.connect(
+    DATABASE_URL,
+    autocommit=True,
+    row_factory=dict_row,
+)
+checkpointer = PostgresSaver(_conn)
+checkpointer.setup()
+
+travel_graph = graph.compile(checkpointer=checkpointer)
+
+# =========================
+# FastAPI-facing helpers
+# =========================
+def _interrupt_payload(result: dict[str, Any]) -> dict[str, Any] | None:
+    interrupts = result.get("__interrupt__", [])
+    if not interrupts:
+        return None
+
+    first_interrupt = interrupts[0]
+    payload = getattr(first_interrupt, "value", first_interrupt)
+    return payload if isinstance(payload, dict) else {"value": payload}
+
