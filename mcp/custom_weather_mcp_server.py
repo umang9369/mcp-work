@@ -16,3 +16,13 @@ OPENWEATHER_API_KEY = os.getenv(
 )
 
 REQUEST_TIMEOUT_SECONDS = 20
+
+def _get_api_key() -> str:
+    if not OPENWEATHER_API_KEY:
+        raise RuntimeError(
+            "OPENWEATHER_API_KEY is missing "
+            "from the project .env file."
+        )
+
+    return OPENWEATHER_API_KEY
+
